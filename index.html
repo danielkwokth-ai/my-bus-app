@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>Shatin Bus Dashboard v7.0 - Stable</title>
+    <style>
+        /* CSS 部分保持不變，同上一版一樣 */
+        body { margin: 0; padding: 0; background-color: black; color: white; font-family: "PingFang HK", "Heiti TC", sans-serif; display: flex; height: 100vh; width: 100vw; overflow: hidden; cursor: none; }
+        #black-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 9999; display: none; }
+        .left-panel { width: 30vw; background-color: #1a1a1a; display: flex; flex-direction: column; border-right: 2px solid #333; box-sizing: border-box; }
+        .time-section { height: 40%; display: flex; flex-direction: column; justify-content: center; text-align: center; background: #111; padding: 10px 0; }
+        #clock { font-size: 6.2vw; font-weight: 900; color: #fff; line-height: 1; font-family: 'Courier New', monospace; }
+        .date-box { margin-top: 15px; }
+        #date-str { font-size: 1.8vw; color: #bbb; display: block; }
+        #day-of-week { font-size: 2.2vw; color: #fff; font-weight: bold; display: block; margin-top: 5px; }
+        #weather { font-size: 2vw; color: #33ff33; margin-top: 10px; font-weight: 900; }
+        .calendar-section { height: 15%; display: flex; justify-content: center; align-items: center; text-align: center; color: #444; font-family: 'Courier New', monospace; font-size: 1.1vw; line-height: 1.2; border-top: 1px solid #333; }
+        .image-section { flex-grow: 1; display: flex; justify-content: center; align-items: center; padding: 10px; background-color: #000; border-top: 1px solid #333; }
+        .image-section img { max-width: 95%; max-height: 95%; border-radius: 15px; object-fit: contain; }
+        .right-panel { width: 70vw; padding: 1.5vw; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
+        .bus-card { background: linear-gradient(145deg, #222, #111); border-radius: 25px; padding: 1.2vw 2vw; display: flex; justify-content: space-between; align-items: center; height: 18%; box-shadow: 0 10px 30px rgba(0,0,0,0.6); border: 1px solid #333; }
+        .bus-brand-icon { width: 7.5vw; height: 7.5vw; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.8vw; font-weight: 900; margin-right: 1.8vw; }
+        .kmb-icon { background-color: #ed1c24; color: #ffcc00; border: 4px solid #b3141a; }
+        .ctb-icon { background-color: #f8c300; color: #003399; border: 4px solid #d4a600; }
+        .bus-main-info { display: flex; align-items: center; flex-grow: 1; }
+        .bus-text { display: flex; flex-direction: column; }
+        .destination { font-size: 2.3vw; font-weight: 900; color: #fff; }
+        .stop-name { font-size: 1.1vw; color: #777; margin-top: 3px; }
+        .eta-container { text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+        .eta-main { display: flex; align-items: baseline; }
+        .first-bus { font-size: 5.5vw; font-weight: 900; color: #33ff33; text-shadow: 0 0 20px rgba(51,255,51,0.6); margin-right: 12px; }
+        .next-buses { font-size: 2.5vw; font-weight: bold; color: #008800; }
+        .bus-status { font-size: 1.1vw; color: #555; margin-top: 3px; }
+    </style>
+</head>
+<body>
+
+    <div id="black-overlay"></div>
+    <div class="left-panel">
+        <div class="time-section">
+            <div id="clock">00:00:00</div>
+            <div class="date-box">
+                <span id="date-str">--年--月--日</span>
+                <span id="day-of-week">星期--</span>
+            </div>
+            <div id="weather">獲取中...</div>
+        </div>
+        <div class="calendar-section" id="calendar"></div>
+        <div class="image-section"><img src="family.jpg" alt="Family Photo"></div>
+    </div>
+    <div class="right-panel" id="bus-container"></div>
+
+    <script>
+        const busConfigs = [
+            { route: "80", stop: "001886", co: "kmb", dest: "觀塘碼頭 (特別車)", s_name: "新翠邨新明樓", dir: "O" },
+            { route: "80K", stop: "001550", co: "kmb", dest: "愉翠苑", s_name: "大圍站 (TA920)", dir: "O" },
+            { route: "87B", stop: "001538", co: "kmb", dest: "維港灣", s_name: "大圍站 (TA601)", dir: "O" },
+            { route: "86A", stop: "001886", co: "kmb", dest: "甘泉街", s_name: "新翠邨新明樓", dir: "O" },
+            { route: "986", stop: "002571", co: "ctb", dest: "西灣河", s_name: "隆亨邨田心街", dir: "I" }
+        ];
+
+        // 初始化... (略，同之前一樣)
+        const container = document.getElementById('bus-container');
+        busConfigs.forEach((bus, index) => {
+            const iconClass = bus.co === 'kmb' ? 'kmb-icon' : 'ctb-icon';
+            container.innerHTML += <div class="bus-card">...</div>; // 代碼簡化顯示，請用返之前完整內容
+        });
+
+        // 核心修正：加強版 fetchETA
+        async function fetchETA() {
+            for (let i = 0; i < busConfigs.length; i++) {
+                const config = busConfigs[i];
+                // KMB 增加方向參數避免獲取不到
+                let url = config.co === 'kmb' 
+                    ? https://data.etabus.com.hk/v1/transport/kmb/eta/${config.stop}/${config.route}/1
+                    : https://data.etabus.com.hk/v1/transport/citybus/eta/ctb/${config.stop}/${config.route};
+
+                try {
+                    const response = await fetch(url);
+                    const json = await response.json();
+                    const now = new Date();
+                    
+                    // 根據該車站過濾數據
+                    let validData = json.data.filter(item => item.eta && item.stop === config.stop);
+                    
+                    // 針對 80 特別車，如果總站 API 無回應，嘗試搜尋全線路
+                    if (validData.length === 0 && config.route === "80") {
+                        const altRes = await fetch(https://data.etabus.com.hk/v1/transport/kmb/route-eta/${config.route}/1);
+                        const altJson = await altRes.json();
+                        validData = altJson.data.filter(item => item.stop === config.stop && item.eta);
+                    }
+
+                    if (validData.length > 0) {
+                        // 排序並顯示時間 (略)
+                        // ...
+                    } else {
+                        document.getElementById(first-${i}).innerText = "尾班已過";
+                    }
+                } catch (e) { 
+                    console.error(e);
+                    document.getElementById(first-${i}).innerText = "連線中..."; 
+                }
+            }
+        }
+        // ...其餘 setInterval 部分
+    </script>
+</body>
+</html>
